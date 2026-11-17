@@ -389,7 +389,11 @@ impl ExchangeTrading for OkxRestClient {
             urlencoding::encode(order_id)
         );
         match self.call(Method::GET, &path, None).await {
-            Ok(data) => Ok(data.first().and_then(parse_fill)),
+            Ok(data) => data
+                .first()
+                .and_then(parse_fill)
+                .map(|f| self.fill_to_base_units(symbol, f))
+                .transpose(),
             Err(ExchangeError::ApiError(msg)) if msg.starts_with(ORDER_NOT_FOUND) => Ok(None),
             Err(e) => Err(e),
         }

@@ -33,9 +33,9 @@ mod test_support;
 mod tests;
 
 pub(crate) use risk::{
-    account_equity, bewertungs_waehrung, check_liquidation_distance, held_base,
-    is_derivative_symbol, perp_gebuehr, realisiert_beim_schliessen, run_guards, split_symbol,
-    valid_mainnet_cap, ExposureLimit, LongOnlyGuard,
+    account_equity, bewertungs_waehrung, check_liquidation_distance, gebuehr_in_abrechnung,
+    held_base, is_derivative_symbol, perp_gebuehr, realisiert_beim_schliessen, run_guards,
+    split_symbol, valid_mainnet_cap, ExposureLimit, LongOnlyGuard,
 };
 
 /// Maximale Anzahl Kerzen, die für die Skript-Auswertung vorgehalten werden.
@@ -257,6 +257,7 @@ pub async fn live_loop(
         .await
         .map_err(|e| LiveLoopError::ExchangeError(e.to_string()))?;
     info!("Verbunden mit der Boerse ({:?})", network);
+    status.set_settle_currency(settle_currency);
 
     // Candle buffer for script evaluation (auf MAX_CANDLE_BUFFER begrenzt)
     let mut candle_buffer: Vec<Candle> = warmup.to_vec();
