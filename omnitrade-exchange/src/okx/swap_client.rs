@@ -12,7 +12,7 @@ use crate::error::ExchangeError;
 use crate::okx::instrument::{InstType, Instrument};
 use crate::okx::rest::OkxRestClient;
 use crate::okx::swap;
-use crate::trading::{OrderRequest, PositionSnapshot};
+use crate::trading::{FillDetails, OrderRequest, PositionSnapshot};
 
 /// Wertet die Antwort von `/account/positions` für ein SWAP-Instrument aus.
 ///
@@ -224,6 +224,19 @@ impl OkxRestClient {
         order.filled_quantity = inst.contracts_to_base(order.filled_quantity);
         Ok(order)
     }
+
+    /// Füllmenge (`accFillSz`, bei Kontrakten in Kontrakten) → Basiswährung. SPOT bleibt.
+    pub(crate) fn fill_to_base_units(
+        &self,
+        symbol: &str,
+        mut fill: FillDetails,
+    ) -> Result<FillDetails, ExchangeError> {
+        if is_contract_id(symbol) {
+            let inst = self.swap_instrument(&symbol.to_uppercase())?;
+            fill.filled = inst.contracts_to_base(fill.filled);
+        }
+        Ok(fill)
+    }
 }
 
 #[cfg(test)]
@@ -310,6 +323,26 @@ mod tests {
             )
             .expect("order body");
         assert_eq!(body["sz"], "5.00");
+    }
+
+    #[test]
+    fn fuellmenge_von_kontrakten_wird_basiswaehrung() {
+        let fill = |filled| FillDetails {
+            filled,
+            avg_price: 150.0,
+            fee: -0.01,
+            fee_ccy: "USDC".into(),
+        };
+        let client = seeded_client(&sol_xperp());
+        // 19 Kontrakte x ctVal 0.01 SOL = 0.19 SOL; Preis und Gebuehr bleiben.
+        let f = client.fill_to_base_units("SOL-USD_UM_XPERP-310404", fill(19.0));
+        let f = f.expect("geladen");
+        assert!((f.filled - 0.19).abs() < 1e-12 && f.avg_price == 150.0 && f.fee == -0.01);
+        let f = client.fill_to_base_units("SOL-USDC", fill(0.19));
+        assert!((f.expect("Spot unveraendert").filled - 0.19).abs() < 1e-12);
+        assert!(client
+            .fill_to_base_units("BTC-USDT-SWAP", fill(5.0))
+            .is_err());
     }
 
     #[test]
